@@ -26,7 +26,7 @@ Google ADK（Gemini API 経由の Gemini / Gemma モデル）による自然言�
 
 | モデル | 位置づけ | `ADK_SERVICE_TIER` | ADK クラス |
 |---|---|---|---|
-| `gemini-helium` | デフォルト | 空欄（`standard`、デフォルト）または `flex` | `google.adk.models.Gemini` |
+| `gemini-4-hydrogen` | デフォルト | 空欄（`standard`、デフォルト）または `flex` | `google.adk.models.Gemini` |
 | `gemma-4-31b-it` | オプション | 空欄（`standard`） | `google.adk.models.Gemini` |
 
 > **Gemini Developer API（Google AI Studio）利用時の注意:** `ADK_SERVICE_TIER=` を空欄にすると `standard` ティアが使用されます（対話チャットではこちらを推奨）。`ADK_SERVICE_TIER=flex` を設定すると、`types.GenerateContentConfig` 経由で `service_tier="flex"` が指定されます（コスト削減・レイテンシ増加）。
@@ -42,7 +42,7 @@ cp .env-local .env
 2. 環境変数を設定します：
 
    - `GOOGLE_API_KEY`: Google Gemini API キー（Gemini / Gemma 共通）
-   - `ADK_MODEL`: モデル名（デフォルト: `gemini-helium`、オプション: `gemma-4-31b-it`）
+   - `ADK_MODEL`: モデル名（デフォルト: `gemini-4-hydrogen`、オプション: `gemma-4-31b-it`）
    - `ADK_SERVICE_TIER`: Gemini Developer API のサービスティア（任意。空欄で `standard`、`flex` 指定で Flex ティア）
    - `EVM_PRIVATE_KEY`: EVM ウォレットの秘密鍵（テストネット USDC 残高が必要）
    - `MCP_SERVER_URL`: MCP サーバーの URL（デフォルト: http://localhost:4022）
@@ -82,7 +82,7 @@ uv run python main.py
 ```
 Google ADK + MCP Chatbot with x402 Payments
 ======================================================================
-ADK model initialized: gemini-helium (Gemini)
+ADK model initialized: gemini-4-hydrogen (Gemini)
 Wallet address: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb
 Connecting to MCP server: http://localhost:4022
 Connected to MCP server

@@ -41,7 +41,7 @@ load_dotenv()
 
 APP_NAME = "x402_mcp_chatbot_adk"
 USER_ID = "user"
-DEFAULT_MODEL = "gemini-helium"
+DEFAULT_MODEL = "gemini-4-hydrogen"
 
 
 # ============================================================================
@@ -73,16 +73,11 @@ def load_config() -> tuple[str, str, str | None, str, str]:
 
 
 def build_adk_model(model_name: str) -> BaseLlm:
-    """Create the ADK model wrapper for Gemini or Gemma via the Gemini API.
+    """Create the ADK model wrapper for Gemini or Gemma 4 via the Gemini API.
 
-    - Default: gemini-helium (Gemini(model=...))
+    - Default: gemini-4-hydrogen (Gemini(model=...))
     - Optional: gemma-4-31b-it (Gemini(model=...))
     """
-    if model_name.lower().startswith("gemma-3"):
-        from google.adk.models import Gemma
-
-        return Gemma(model=model_name)
-
     return Gemini(model=model_name)
 
 

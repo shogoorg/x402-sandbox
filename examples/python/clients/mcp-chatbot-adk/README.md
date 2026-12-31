@@ -26,7 +26,7 @@ All models below use a single `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) from Google
 
 | Model | Role | `ADK_SERVICE_TIER` | ADK Class |
 |---|---|---|---|
-| `gemini-helium` | Default | Empty (`standard`, default) or `flex` | `google.adk.models.Gemini` |
+| `gemini-4-hydrogen` | Default | Empty (`standard`, default) or `flex` | `google.adk.models.Gemini` |
 | `gemma-4-31b-it` | Optional | Empty (`standard`) | `google.adk.models.Gemini` |
 
 > **Note for Gemini Developer API (Google AI Studio):** Leaving `ADK_SERVICE_TIER=` empty uses the `standard` tier (recommended for interactive chat). Setting `ADK_SERVICE_TIER=flex` passes `service_tier="flex"` via `types.GenerateContentConfig` for lower cost with higher latency.
@@ -42,7 +42,7 @@ cp .env-local .env
 2. Configure environment variables:
 
    - `GOOGLE_API_KEY`: Your Google Gemini API key (used for both Gemini and Gemma models)
-   - `ADK_MODEL`: Model name (default: `gemini-helium`; optional: `gemma-4-31b-it`)
+   - `ADK_MODEL`: Model name (default: `gemini-4-hydrogen`; optional: `gemma-4-31b-it`)
    - `ADK_SERVICE_TIER`: Optional service tier for Gemini Developer API (empty for `standard` default; set `flex` for Flex tier)
    - `EVM_PRIVATE_KEY`: Your EVM wallet private key (must have testnet USDC)
    - `MCP_SERVER_URL`: MCP server URL (default: http://localhost:4022)
@@ -82,7 +82,7 @@ uv run python main.py
 ```
 Google ADK + MCP Chatbot with x402 Payments
 ======================================================================
-ADK model initialized: gemini-helium (Gemini)
+ADK model initialized: gemini-4-hydrogen (Gemini)
 Wallet address: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb
 Connecting to MCP server: http://localhost:4022
 Connected to MCP server
