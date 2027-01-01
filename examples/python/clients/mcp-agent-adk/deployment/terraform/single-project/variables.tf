@@ -45,23 +45,5 @@ variable "app_sa_roles" {
     "roles/cloudtrace.agent",
     "roles/storage.admin",
     "roles/serviceusage.serviceUsageConsumer",
-    "roles/bigquery.dataOwner",
-    "roles/bigquery.jobUser",
-  ]
-}
-
-variable "agent_identity_roles" {
-  description = "List of roles to assign to the agent's Agent Identity principal. Keep the first six in sync with AGENT_IDENTITY_ROLES in agents-cli, which `agents-cli deploy` grants."
-  type        = list(string)
-  default = [
-    "roles/aiplatform.user",
-    "roles/serviceusage.serviceUsageConsumer",
-    "roles/browser",
-    "roles/cloudapiregistry.viewer",
-    "roles/logging.logWriter",
-    "roles/monitoring.metricWriter",
-    "roles/cloudtrace.agent",
-    "roles/bigquery.dataOwner",
-    "roles/bigquery.jobUser",
   ]
 }

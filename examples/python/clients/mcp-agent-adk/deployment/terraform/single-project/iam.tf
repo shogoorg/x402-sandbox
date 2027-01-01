@@ -43,41 +43,20 @@ resource "google_service_account" "app_sa" {
   depends_on   = [resource.google_project_service.services]
 }
 
+# Grant application SA the required permissions to run the application
+resource "google_project_iam_member" "app_sa_roles" {
+  for_each = {
+    for pair in setproduct(keys(local.project_ids), var.app_sa_roles) :
+    join(",", pair) => {
+      project = local.project_ids[pair[0]]
+      role    = pair[1]
+    }
+  }
 
-
-# Cloud Run names a service's Agent Identity after the service, so the principal
-# is known before the service exists, and IAM accepts grants to it then.
-# Principal format: https://docs.cloud.google.com/run/docs/ai/authenticate-agents#authenticate-apis-agents-tools
-data "google_project_ancestry" "project" {
-  project = var.project_id
-
-  depends_on = [google_project_service.bootstrap]
+  project    = each.value.project
+  role       = each.value.role
+  member     = "serviceAccount:${google_service_account.app_sa.email}"
+  depends_on = [resource.google_project_service.services]
 }
 
-locals {
-  # Projects outside an organization get a project-scoped trust domain.
-  agent_identity_trust_domain = (
-    data.google_project_ancestry.project.org_id != ""
-    ? "org-${data.google_project_ancestry.project.org_id}"
-    : "project-${data.google_project.project.number}"
-  )
-  agent_identity_principal = join("", [
-    "principal://agents.global.${local.agent_identity_trust_domain}.system.id.goog",
-    "/resources/run/projects/${data.google_project.project.number}",
-    "/locations/${var.region}/services/${var.project_name}",
-  ])
-}
 
-resource "google_project_iam_member" "agent_identity_roles" {
-  for_each = toset(var.agent_identity_roles)
-
-  project = var.project_id
-  role    = each.value
-  member  = local.agent_identity_principal
-}
-
-resource "google_storage_bucket_iam_member" "agent_identity_logs_bucket" {
-  bucket = google_storage_bucket.logs_data_bucket.name
-  role   = "roles/storage.objectAdmin"
-  member = local.agent_identity_principal
-}
