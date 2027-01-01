@@ -157,3 +157,53 @@ This agent can connect to **any** x402 MCP server:
 - **Python server**: `examples/python/servers/mcp/`
 - **TypeScript server**: `examples/typescript/servers/mcp/`
 - **Go server**: `examples/go/servers/mcp/`
+
+
+### Cloud Run E2E Deployment (with `mcp-cloud`)
+
+To run full cloud-to-cloud x402 payments on Google Cloud Run:
+
+1. **Deploy the x402 MCP server** (`examples/python/servers/mcp-cloud/`) to Cloud Run and note its Service URL (`<mcp-server-url>`).
+
+2. **Store `EVM_PRIVATE_KEY` in Secret Manager** and grant access only to the agent's service account (`<app-sa-email>` from `agents-cli infra show`):
+
+```bash
+gcloud services enable secretmanager.googleapis.com --project=<your-project-id>
+
+grep '^EVM_PRIVATE_KEY=' .env | cut -d= -f2- | tr -d '\r\n' | \
+  gcloud secrets create X402_EVM_PRIVATE_KEY --project=<your-project-id> --data-file=-
+
+gcloud secrets add-iam-policy-binding X402_EVM_PRIVATE_KEY \
+  --project=<your-project-id> \
+  --member="serviceAccount:<app-sa-email>" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
+3. **Deploy `mcp-agent-adk` with Secret Manager and remote `MCP_SERVER_URL`**:
+   - Comment out `EVM_PRIVATE_KEY` in `.env` before deploying so it is injected only via Secret Manager (not as a plain env var).
+   - After deploying, uncomment `EVM_PRIVATE_KEY` in `.env` whenever you run locally with `agents-cli run` / `agents-cli playground` (and comment it out again before future `agents-cli deploy --secrets` runs).
+
+```bash
+agents-cli deploy \
+  --project <your-project-id> \
+  --service-account <app-sa-email> \
+  --env-vars "MCP_SERVER_URL=<mcp-server-url>" \
+  --secrets "EVM_PRIVATE_KEY=X402_EVM_PRIVATE_KEY"
+
+# Optional: switch to request-based billing with scale-to-zero for lower dev cost
+gcloud run services update mcp-agent-adk \
+  --min-instances=0 \
+  --cpu-throttling \
+  --region=us-west1 \
+  --project=<your-project-id>
+```
+
+4. **Test remote A2A + x402 settlement**:
+
+```bash
+agents-cli run \
+  --url <agent-cloud-run-url> \
+  --mode a2a \
+  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+  "What's the weather in Tokyo?"
+```
