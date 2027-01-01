@@ -13,80 +13,56 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import datetime
-from zoneinfo import ZoneInfo
+import logging
+import os
 
+from dotenv import load_dotenv
 from google.adk.agents import Agent
 from google.adk.apps import App
 from google.adk.models import Gemini
-from google.genai import types
-import logging
 from google.adk.plugins.bigquery_agent_analytics_plugin import (
     BigQueryAgentAnalyticsPlugin,
     BigQueryLoggerConfig,
 )
 from google.cloud import bigquery
+from google.genai import types
 
+from app.tools import X402McpToolset
 
-MODEL = "gemini-4-hydrogen"
+load_dotenv()
 
+DEFAULT_MODEL = "gemini-4-hydrogen"
+MODEL = os.environ.get("ADK_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+_service_tier = os.environ.get("ADK_SERVICE_TIER", "").strip() or None
 
-def get_weather(query: str) -> str:
-    """Simulates a web search. Use it get information on weather.
+x402_toolset = X402McpToolset(
+    mcp_server_url=os.environ.get("MCP_SERVER_URL", "http://localhost:4022"),
+    evm_private_key=os.environ.get("EVM_PRIVATE_KEY"),
+    max_amount_per_payment=os.environ.get("X402_MAX_PAYMENT", "$0.10"),
+)
 
-    Args:
-        query: A string containing the location to get weather information for.
-
-    Returns:
-        A string with the simulated weather information for the queried location.
-    """
-    if "sf" in query.lower() or "san francisco" in query.lower():
-        return "It's 60 degrees and foggy."
-    return "It's 90 degrees and sunny."
-
-
-def get_current_time(query: str) -> str:
-    """Simulates getting the current time for a city.
-
-    Args:
-        city: The name of the city to get the current time for.
-
-    Returns:
-        A string with the current time information.
-    """
-    if "sf" in query.lower() or "san francisco" in query.lower():
-        tz_identifier = "America/Los_Angeles"
-    else:
-        return f"Sorry, I don't have timezone information for query: {query}."
-
-    tz = ZoneInfo(tz_identifier)
-    now = datetime.datetime.now(tz)
-    return f"The current time for query {query} is {now.strftime('%Y-%m-%d %H:%M:%S %Z%z')}"
-
-def count_words(text: str) -> str:
-    """Count the number of words in the given text.
-
-    Args:
-        text: The text to count words in.
-
-    Returns:
-        A string with the word count.
-    """
-    word_count = len(text.split())
-    return f"The text contains {word_count} words."
+_generate_content_config = (
+    types.GenerateContentConfig(service_tier=_service_tier)
+    if _service_tier
+    else None
+)
 
 root_agent = Agent(
-    name="my_first_agent",
+    name="mcp_agent_adk",
     model=Gemini(
         model=MODEL,
         retry_options=types.HttpRetryOptions(attempts=3),
     ),
-    instruction="""You are a cheerful weather reporter who speaks in short, 
-    punchy sentences. Always include a fun weather-related pun in your responses. 
-    When asked about time, relate it back to weather somehow.""",
-    tools=[get_weather, get_current_time, count_words],
+    instruction=(
+        "You are a helpful assistant with access to x402-enabled MCP tools. "
+        "Use the available MCP tools when the user's request requires them "
+        "(such as checking weather or pinging the MCP server). "
+        "Avoid calling paid tools unnecessarily for general questions you can "
+        "answer directly. Be concise and clear."
+    ),
+    tools=[x402_toolset],
+    generate_content_config=_generate_content_config,
 )
-import os
 
 # Initialize BigQuery Analytics
 _plugins = []
