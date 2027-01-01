@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from x402.schemas import PaymentRequired, PaymentRequirements, ResourceInfo
 
 from app.tools.x402_mcp_toolset import (
     MCPClientAdapter,
@@ -147,6 +148,58 @@ def test_toolset_build_payment_client_with_spend_controls() -> None:
     )
     client = toolset._build_payment_client()
     assert client is not None
+
+
+def _make_base_sepolia_usdc_payment_required(amount_atomic: str) -> PaymentRequired:
+    """Build a realistic Base Sepolia USDC PaymentRequired payload."""
+    return PaymentRequired(
+        x402_version=2,
+        resource=ResourceInfo(url="mcp://tool/get_weather"),
+        accepts=[
+            PaymentRequirements(
+                scheme="exact",
+                network="eip155:84532",
+                amount=amount_atomic,
+                asset="0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                pay_to="0x0000000000000000000000000000000000000001",
+                max_timeout_seconds=60,
+                extra={"name": "USDC", "version": "2"},
+            )
+        ],
+    )
+
+
+def test_spend_controls_rejects_payment_above_max_limit() -> None:
+    # $0.0001 cap vs $0.001 (1000 atomic USDC) requirement -> must reject.
+    toolset = X402McpToolset(
+        mcp_server_url="http://localhost:4022",
+        evm_private_key=TEST_EVM_PRIVATE_KEY,
+        max_amount_per_payment="0.0001",
+    )
+    client = toolset._build_payment_client()
+    payment_required = _make_base_sepolia_usdc_payment_required("1000")
+
+    with pytest.raises(
+        Exception, match=r"spend_controls\.max_amount_per_payment"
+    ) as exc:
+        client.create_payment_payload(payment_required)
+
+    # Spend-control rejections must never trigger SSE reconnect retries.
+    assert is_connection_error(exc.value) is False
+
+
+def test_spend_controls_allows_payment_within_max_limit() -> None:
+    # $0.01 cap vs $0.001 (1000 atomic USDC) requirement -> must sign cleanly.
+    toolset = X402McpToolset(
+        mcp_server_url="http://localhost:4022",
+        evm_private_key=TEST_EVM_PRIVATE_KEY,
+        max_amount_per_payment="0.01",
+    )
+    client = toolset._build_payment_client()
+    payment_required = _make_base_sepolia_usdc_payment_required("1000")
+
+    payload = client.create_payment_payload(payment_required)
+    assert payload is not None
 
 
 def test_is_connection_error_classification() -> None:
