@@ -9,6 +9,7 @@ from app.tools.x402_mcp_toolset import (
     MCPClientAdapter,
     X402MCPTool,
     X402McpToolset,
+    is_connection_error,
     normalize_max_payment,
 )
 
@@ -146,3 +147,82 @@ def test_toolset_build_payment_client_with_spend_controls() -> None:
     )
     client = toolset._build_payment_client()
     assert client is not None
+
+
+def test_is_connection_error_classification() -> None:
+    assert is_connection_error(ConnectionResetError("peer reset")) is True
+    assert is_connection_error(RuntimeError("404 Session not found")) is True
+    assert is_connection_error(RuntimeError("Spend limit exceeded")) is False
+
+
+@pytest.mark.asyncio
+async def test_x402_mcp_tool_reconnects_once_on_connection_error() -> None:
+    mcp_tool = SimpleNamespace(
+        name="ping", description="Health check", inputSchema=None
+    )
+    stale_client = MagicMock()
+    stale_client.call_tool = AsyncMock(
+        side_effect=ConnectionResetError("SSE stream closed")
+    )
+    fresh_client = MagicMock()
+    fresh_client.call_tool = AsyncMock(
+        return_value=SimpleNamespace(
+            content=[{"type": "text", "text": "pong"}],
+            payment_made=False,
+            payment_response=None,
+        )
+    )
+    reconnect_fn = AsyncMock(return_value=fresh_client)
+
+    tool = X402MCPTool(
+        mcp_tool=mcp_tool,
+        x402_mcp=stale_client,
+        reconnect_fn=reconnect_fn,
+    )
+    result = await tool.run_async(args={}, tool_context=MagicMock())
+
+    assert result == {"result": "pong"}
+    reconnect_fn.assert_awaited_once()
+    fresh_client.call_tool.assert_awaited_once_with("ping", {})
+
+
+@pytest.mark.asyncio
+async def test_x402_mcp_tool_does_not_reconnect_on_payment_error() -> None:
+    mcp_tool = SimpleNamespace(name="get_weather", description="Paid", inputSchema=None)
+    client = MagicMock()
+    client.call_tool = AsyncMock(side_effect=RuntimeError("Spend limit exceeded"))
+    reconnect_fn = AsyncMock()
+
+    tool = X402MCPTool(
+        mcp_tool=mcp_tool,
+        x402_mcp=client,
+        reconnect_fn=reconnect_fn,
+    )
+    result = await tool.run_async(args={"city": "Tokyo"}, tool_context=MagicMock())
+
+    assert "error" in result
+    assert "Spend limit exceeded" in result["error"]
+    reconnect_fn.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_x402_mcp_tool_returns_error_when_retry_also_fails() -> None:
+    mcp_tool = SimpleNamespace(
+        name="ping", description="Health check", inputSchema=None
+    )
+    stale_client = MagicMock()
+    stale_client.call_tool = AsyncMock(side_effect=ConnectionError("disconnected"))
+    fresh_client = MagicMock()
+    fresh_client.call_tool = AsyncMock(side_effect=ConnectionError("still down"))
+    reconnect_fn = AsyncMock(return_value=fresh_client)
+
+    tool = X402MCPTool(
+        mcp_tool=mcp_tool,
+        x402_mcp=stale_client,
+        reconnect_fn=reconnect_fn,
+    )
+    result = await tool.run_async(args={}, tool_context=MagicMock())
+
+    assert "error" in result
+    assert "still down" in result["error"]
+    reconnect_fn.assert_awaited_once()

@@ -10,9 +10,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from typing import Any
 
+import anyio
+import httpx
 from eth_account import Account
 from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools import BaseTool, ToolContext
@@ -29,6 +32,40 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MCP_SERVER_URL = "http://localhost:4022"
 DEFAULT_MAX_PAYMENT = "$0.10"
+
+_CONNECTION_ERROR_MARKERS = (
+    "closed",
+    "session not found",
+    "connection",
+    "broken pipe",
+    "end of stream",
+    "eof",
+    "404",
+)
+
+
+def is_connection_error(exc: BaseException) -> bool:
+    """Return True if *exc* looks like a dropped SSE / MCP transport error.
+
+    Payment or spend-limit errors return False so they are never retried.
+    """
+    sub_exceptions = getattr(exc, "exceptions", None)
+    if isinstance(sub_exceptions, tuple):
+        return any(is_connection_error(sub) for sub in sub_exceptions)
+    if isinstance(
+        exc,
+        (
+            ConnectionError,
+            TimeoutError,
+            OSError,
+            anyio.ClosedResourceError,
+            anyio.BrokenResourceError,
+            httpx.HTTPError,
+        ),
+    ):
+        return True
+    message = str(exc).lower()
+    return any(marker in message for marker in _CONNECTION_ERROR_MARKERS)
 
 
 def normalize_max_payment(value: str | float | int | None) -> str:
@@ -100,13 +137,19 @@ class MCPClientAdapter:
 class X402MCPTool(BaseTool):
     """ADK `BaseTool` executing an MCP tool via `x402MCPClient`."""
 
-    def __init__(self, mcp_tool: Any, x402_mcp: x402MCPClient) -> None:
+    def __init__(
+        self,
+        mcp_tool: Any,
+        x402_mcp: x402MCPClient,
+        reconnect_fn: Callable[[], Awaitable[x402MCPClient]] | None = None,
+    ) -> None:
         super().__init__(
             name=mcp_tool.name,
             description=mcp_tool.description or "",
         )
         self._mcp_tool = mcp_tool
         self._x402_mcp = x402_mcp
+        self._reconnect_fn = reconnect_fn
 
     def _get_declaration(self) -> types.FunctionDeclaration | None:
         """Return a Gemini/Gemma FunctionDeclaration from the MCP inputSchema."""
@@ -120,6 +163,21 @@ class X402MCPTool(BaseTool):
             parameters_json_schema=input_schema,
         )
 
+    async def _call_with_reconnect(self, args: dict[str, Any]) -> MCPToolCallResult:
+        """Invoke the MCP tool, reconnecting and retrying once on SSE drop."""
+        try:
+            return await self._x402_mcp.call_tool(self.name, args)
+        except Exception as exc:
+            if self._reconnect_fn is None or not is_connection_error(exc):
+                raise
+            logger.warning(
+                "MCP connection error calling '%s' (%s); reconnecting once...",
+                self.name,
+                exc,
+            )
+            self._x402_mcp = await self._reconnect_fn()
+            return await self._x402_mcp.call_tool(self.name, args)
+
     async def run_async(
         self,
         *,
@@ -130,9 +188,7 @@ class X402MCPTool(BaseTool):
         logger.info("Calling MCP tool '%s' with args=%s", self.name, args or {})
 
         try:
-            mcp_result: MCPToolCallResult = await self._x402_mcp.call_tool(
-                self.name, args or {}
-            )
+            mcp_result: MCPToolCallResult = await self._call_with_reconnect(args or {})
 
             result_text = "No content returned"
             if mcp_result.content:
@@ -228,6 +284,62 @@ class X402McpToolset(BaseToolset):
             )
         return self._auto_payment
 
+    async def _close_locked(self) -> None:
+        """Close current MCP/SSE resources (caller must hold `_get_lock()`)."""
+        if self._exit_stack is not None:
+            try:
+                await self._exit_stack.aclose()
+            except Exception as exc:
+                logger.debug("Error while closing X402McpToolset: %s", exc)
+            finally:
+                self._exit_stack = None
+                self._x402_mcp = None
+                self._tools = None
+
+    async def _connect_locked(self) -> tuple[x402MCPClient, list[X402MCPTool]]:
+        """Establish a fresh SSE/MCP session (caller must hold `_get_lock()`)."""
+        payment_client = self._build_payment_client()
+        sse_url = f"{self._mcp_server_url}/sse"
+        logger.info("Connecting to x402 MCP server: %s", sse_url)
+
+        exit_stack = AsyncExitStack()
+        try:
+            read_stream, write_stream = await exit_stack.enter_async_context(
+                sse_client(sse_url)
+            )
+            session = await exit_stack.enter_async_context(
+                ClientSession(read_stream, write_stream)
+            )
+            await session.initialize()
+
+            adapter = MCPClientAdapter(session)
+            x402_mcp = x402MCPClient(
+                adapter,
+                payment_client,
+                auto_payment=self._auto_payment,
+                on_payment_requested=self._on_payment_requested,
+            )
+
+            tools_result = await adapter.list_tools()
+            wrapped_tools = [
+                X402MCPTool(mcp_tool, x402_mcp, reconnect_fn=self.reconnect)
+                for mcp_tool in tools_result.tools
+            ]
+            logger.info(
+                "Discovered %d MCP tools from %s: %s",
+                len(wrapped_tools),
+                sse_url,
+                [t.name for t in wrapped_tools],
+            )
+
+            self._exit_stack = exit_stack
+            self._x402_mcp = x402_mcp
+            self._tools = wrapped_tools
+            return x402_mcp, wrapped_tools
+        except Exception:
+            await exit_stack.aclose()
+            raise
+
     async def _ensure_connected(self) -> list[X402MCPTool]:
         """Lazily establish SSE connection, initialize MCP, and wrap tools."""
         if self._tools is not None:
@@ -236,47 +348,18 @@ class X402McpToolset(BaseToolset):
         async with self._get_lock():
             if self._tools is not None:
                 return self._tools
+            _, tools = await self._connect_locked()
+            return tools
 
-            payment_client = self._build_payment_client()
-            sse_url = f"{self._mcp_server_url}/sse"
-            logger.info("Connecting to x402 MCP server: %s", sse_url)
-
-            exit_stack = AsyncExitStack()
-            try:
-                read_stream, write_stream = await exit_stack.enter_async_context(
-                    sse_client(sse_url)
-                )
-                session = await exit_stack.enter_async_context(
-                    ClientSession(read_stream, write_stream)
-                )
-                await session.initialize()
-
-                adapter = MCPClientAdapter(session)
-                x402_mcp = x402MCPClient(
-                    adapter,
-                    payment_client,
-                    auto_payment=self._auto_payment,
-                    on_payment_requested=self._on_payment_requested,
-                )
-
-                tools_result = await adapter.list_tools()
-                wrapped_tools = [
-                    X402MCPTool(mcp_tool, x402_mcp) for mcp_tool in tools_result.tools
-                ]
-                logger.info(
-                    "Discovered %d MCP tools from %s: %s",
-                    len(wrapped_tools),
-                    sse_url,
-                    [t.name for t in wrapped_tools],
-                )
-
-                self._exit_stack = exit_stack
-                self._x402_mcp = x402_mcp
-                self._tools = wrapped_tools
-                return self._tools
-            except Exception:
-                await exit_stack.aclose()
-                raise
+    async def reconnect(self) -> x402MCPClient:
+        """Tear down a stale SSE session and establish a fresh connection."""
+        async with self._get_lock():
+            old_tools = self._tools or []
+            await self._close_locked()
+            x402_mcp, _ = await self._connect_locked()
+            for tool in old_tools:
+                tool._x402_mcp = x402_mcp
+            return x402_mcp
 
     async def get_tools(
         self,
@@ -299,12 +382,5 @@ class X402McpToolset(BaseToolset):
 
     async def close(self) -> None:
         """Close the MCP session and SSE transport cleanly."""
-        if self._exit_stack is not None:
-            try:
-                await self._exit_stack.aclose()
-            except Exception as exc:
-                logger.debug("Error while closing X402McpToolset: %s", exc)
-            finally:
-                self._exit_stack = None
-                self._x402_mcp = None
-                self._tools = None
+        async with self._get_lock():
+            await self._close_locked()
