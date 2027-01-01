@@ -173,7 +173,7 @@ class X402MCPTool(BaseTool):
             logger.warning(
                 "MCP connection error calling '%s' (%s); reconnecting once...",
                 self.name,
-                exc,
+                str(exc) or type(exc).__name__,
             )
             self._x402_mcp = await self._reconnect_fn()
             return await self._x402_mcp.call_tool(self.name, args)
@@ -219,8 +219,9 @@ class X402MCPTool(BaseTool):
             return response
 
         except Exception as exc:
-            logger.warning("Error executing MCP tool '%s': %s", self.name, exc)
-            return {"error": f"Error executing tool '{self.name}': {exc}"}
+            detail = str(exc) or type(exc).__name__
+            logger.warning("Error executing MCP tool '%s': %s", self.name, detail)
+            return {"error": f"Error executing tool '{self.name}': {detail}"}
 
 
 class X402McpToolset(BaseToolset):
