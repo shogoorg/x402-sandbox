@@ -55,9 +55,7 @@ class MCPClientAdapter:
     async def close(self) -> None:
         """No-op; closing is managed by `X402McpToolset.close()`."""
 
-    async def call_tool(
-        self, params: dict[str, Any], **kwargs: Any
-    ) -> MCPToolResult:
+    async def call_tool(self, params: dict[str, Any], **kwargs: Any) -> MCPToolResult:
         """Invoke an MCP tool and convert the response to `MCPToolResult`."""
         name = params.get("name", "")
         args = params.get("arguments", {})
@@ -79,14 +77,17 @@ class MCPClientAdapter:
                 )
 
         meta_dict: dict[str, Any] = {}
-        if getattr(result, "meta", None):
-            meta_dict = dict(result.meta)
+        meta_raw: Any = getattr(result, "meta", None)
+        if meta_raw:
+            if hasattr(meta_raw, "model_dump"):
+                meta_dict = meta_raw.model_dump()
+            elif isinstance(meta_raw, dict):
+                meta_dict = dict(meta_raw)
 
         return MCPToolResult(
             content=content,
             is_error=bool(
-                getattr(result, "isError", False)
-                or getattr(result, "is_error", False)
+                getattr(result, "isError", False) or getattr(result, "is_error", False)
             ),
             meta=meta_dict,
         )
@@ -201,9 +202,7 @@ class X402McpToolset(BaseToolset):
     def _build_payment_client(self) -> x402ClientSync:
         """Create an `x402ClientSync` configured with EVM signer and spend controls."""
         if not self._evm_private_key:
-            raise ValueError(
-                "EVM_PRIVATE_KEY is required to initialize x402 payments."
-            )
+            raise ValueError("EVM_PRIVATE_KEY is required to initialize x402 payments.")
 
         account = Account.from_key(self._evm_private_key)
         logger.info("Initialized x402 wallet address: %s", account.address)
@@ -262,8 +261,7 @@ class X402McpToolset(BaseToolset):
 
                 tools_result = await adapter.list_tools()
                 wrapped_tools = [
-                    X402MCPTool(mcp_tool, x402_mcp)
-                    for mcp_tool in tools_result.tools
+                    X402MCPTool(mcp_tool, x402_mcp) for mcp_tool in tools_result.tools
                 ]
                 logger.info(
                     "Discovered %d MCP tools from %s: %s",
@@ -296,9 +294,7 @@ class X402McpToolset(BaseToolset):
             return []
 
         return [
-            tool
-            for tool in tools
-            if self._is_tool_selected(tool, readonly_context)
+            tool for tool in tools if self._is_tool_selected(tool, readonly_context)
         ]
 
     async def close(self) -> None:

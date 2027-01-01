@@ -51,7 +51,9 @@ def test_x402_mcp_tool_declaration() -> None:
 
 @pytest.mark.asyncio
 async def test_x402_mcp_tool_run_async_free_tool() -> None:
-    mcp_tool = SimpleNamespace(name="ping", description="Health check", inputSchema=None)
+    mcp_tool = SimpleNamespace(
+        name="ping", description="Health check", inputSchema=None
+    )
     x402_mcp = MagicMock()
     x402_mcp.call_tool = AsyncMock(
         return_value=SimpleNamespace(

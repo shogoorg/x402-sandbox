@@ -42,9 +42,7 @@ x402_toolset = X402McpToolset(
 )
 
 _generate_content_config = (
-    types.GenerateContentConfig(service_tier=_service_tier)
-    if _service_tier
-    else None
+    types.GenerateContentConfig(service_tier=_service_tier) if _service_tier else None
 )
 
 root_agent = Agent(
