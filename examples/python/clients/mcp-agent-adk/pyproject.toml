@@ -21,6 +21,9 @@ dependencies = [
     "asyncpg>=0.30.0,<1.0.0",
     "sqlalchemy[asyncio]>=2,<3",
     "python-multipart>=0.0.20,<1.0.0",
+    "x402[mcp,evm]>=2.0.0",
+    "eth-account>=0.13.0",
+    "python-dotenv>=1.0.0",
 ]
 requires-python = ">=3.11,<3.14"
 
