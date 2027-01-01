@@ -1,93 +1,159 @@
 # mcp-agent-adk
 
-Simple ReAct agent
-Agent generated with `agents-cli` version `1.19.0`
+Google ADK agent with MCP tools and automatic x402 payments (`agents-cli` v1.19.0).
 
 ## Project Structure
 
 ```
 mcp-agent-adk/
-├── app/         # Core agent code
-│   ├── agent.py               # Main agent logic
-│   ├── fast_api_app.py        # FastAPI Backend server
-│   └── app_utils/             # App utilities and helpers
-├── tests/                     # Unit, integration, and load tests
-├── GEMINI.md                  # AI-assisted development guide
-└── pyproject.toml             # Project dependencies
+├── app/
+│   ├── agent.py                 # Main agent and BigQuery Analytics plugin
+│   ├── fast_api_app.py          # FastAPI backend server (ADK + A2A)
+│   ├── tools/
+│   │   └── x402_mcp_toolset.py  # Custom BaseToolset (MCP + x402)
+│   └── app_utils/               # App utilities and helpers
+├── deployment/                  # Terraform infrastructure (Cloud Run + BigQuery)
+├── tests/                       # Unit, integration, and eval tests
+├── GEMINI.md                    # AI-assisted development guide
+└── pyproject.toml               # Project dependencies
 ```
-
-> 💡 **Tip:** Use [Antigravity CLI](https://antigravity.google/) for AI-assisted development - project context is pre-configured in `GEMINI.md`.
 
 ## Requirements
 
-Before you begin, ensure you have:
-- **uv**: Python package manager (used for all dependency management in this project) - [Install](https://docs.astral.sh/uv/getting-started/installation/) ([add packages](https://docs.astral.sh/uv/concepts/dependencies/) with `uv add <package>`)
-- **agents-cli**: Agents CLI - Install with `uv tool install google-agents-cli`
-- **Google Cloud SDK**: For GCP services - [Install](https://cloud.google.com/sdk/docs/install)
-
+- **uv**: [Install](https://docs.astral.sh/uv/getting-started/installation/)
+- **agents-cli**: `uv tool install google-agents-cli`
+- **Google Cloud SDK**: [Install](https://cloud.google.com/sdk/docs/install)
 
 ## Quick Start
 
-Install `agents-cli` and its skills if not already installed:
-
 ```bash
-uvx google-agents-cli setup
+agents-cli install
+agents-cli playground
 ```
 
-Install required packages:
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `agents-cli install` | Install dependencies using `uv` |
+| `agents-cli run "..."` | Send a single prompt to the agent |
+| `agents-cli playground` | Launch local web UI |
+| `agents-cli lint` | Run code quality checks |
+| `agents-cli eval run` | Run agent evaluation |
+| `uv run pytest tests/unit tests/integration` | Run unit and integration tests |
+| `agents-cli deploy` | Deploy agent to Cloud Run |
+
+## Deployment & Observability
+
+```bash
+agents-cli infra single-project --apply --project <your-project-id>
+agents-cli infra show
+agents-cli deploy --project <your-project-id> --service-account <app-sa-email>
+agents-cli deploy --status --project <your-project-id>
+```
+
+Built-in telemetry exports to **Cloud Trace**, **Cloud Logging**, and **BigQuery Agent Analytics**.
+
+## A2A Inspector
+
+This agent supports the [A2A Protocol](https://a2a-protocol.org/). Test interoperability with [A2A Inspector](https://github.com/a2aproject/a2a-inspector).
+
+
+---
+
+## x402 + MCP Integration
+
+This agent extends the `agents-cli` ADK template with a custom ADK `BaseToolset` (`app/tools/x402_mcp_toolset.py`) that discovers MCP tools lazily and automatically settles x402 payments for paid tools.
+
+### Architecture
+
+```
+┌───────────────────────────┐     ┌──────────────┐     ┌────────────────────┐     ┌──────────────┐
+│ agents-cli / ADK Web / A2A│────▶│  Google ADK  │────▶│  X402McpToolset    │────▶│  MCP Server  │
+│ (run / playground / Cloud)│     │ Gemini/Gemma │     │  (MCP + x402)      │     │  (tools)     │
+│                           │◀────│  (response)  │◀────│  (auto payment)    │◀────│  (paid/free) │
+└───────────────────────────┘     └──────────────┘     └────────────────────┘     └──────────────┘
+```
+
+### How It Works
+
+1. **User sends a prompt** via `agents-cli run`, `agents-cli playground`, or A2A (local or Cloud Run)
+2. **`X402McpToolset.get_tools()` lazily connects** to `{MCP_SERVER_URL}/sse` and discovers available MCP tools
+3. **Google ADK agent decides** which MCP tool to call based on the conversation
+4. **`X402MCPTool` invokes `x402MCPClient.call_tool()`** — if payment is required and within `X402_MAX_PAYMENT`, it automatically signs and settles the USDC payment
+5. **Tool result is returned to the ADK agent**, which formulates the final response (with Cloud Trace and BigQuery Agent Analytics telemetry)
+
+### Supported Models
+
+| Model | Role | `ADK_SERVICE_TIER` | ADK Class |
+|---|---|---|---|
+| `gemini-4-hydrogen` | Default | Empty (`standard`, default) or `flex` | `google.adk.models.Gemini` |
+| `gemma-4-31b-it` | Optional (Google AI Studio) | Empty (`standard`) | `google.adk.models.Gemini` |
+
+> **Note:** For Vertex AI, configure `GOOGLE_GENAI_USE_ENTERPRISE=true`, `GOOGLE_CLOUD_PROJECT`, and `GOOGLE_CLOUD_LOCATION=global` in `.env`. For Google AI Studio (including `gemma-4-31b-it`), comment out those three lines and set `GEMINI_API_KEY`.
+
+### x402 + MCP Setup
+
+1. Copy `.env.example` to `.env` and configure the x402 / MCP variables:
+
+   - `ADK_MODEL`: Model name (default: `gemini-4-hydrogen`; optional: `gemma-4-31b-it`)
+   - `ADK_SERVICE_TIER`: Optional service tier for Gemini Developer API (empty for `standard`; set `flex` for Flex tier)
+   - `EVM_PRIVATE_KEY`: Your EVM wallet private key (must have Base Sepolia testnet USDC; use Secret Manager on Cloud Run)
+   - `MCP_SERVER_URL`: MCP server URL (default: `http://localhost:4022`)
+   - `X402_MAX_PAYMENT`: Maximum USD amount per payment (default: `0.10`)
+
+2. Install dependencies:
 
 ```bash
 agents-cli install
 ```
 
-Test the agent with a local web server:
+### Running with an x402 MCP Server
+
+First, start an x402 MCP server in another terminal (Python, TypeScript, or Go):
 
 ```bash
+# Python server
+cd ../../servers/mcp
+uv run python main.py simple
+
+# Or TypeScript server
+cd ../../../../typescript/examples/servers/mcp
+pnpm dev
+
+# Or Go server
+cd ../../../../go/examples/servers/mcp
+go run . simple
+```
+
+Then run the agent locally:
+
+```bash
+# Free tool (no payment)
+agents-cli run "Can you ping the server?"
+
+# Paid tool ($0.001 USDC on Base Sepolia)
+agents-cli run "What's the weather in Tokyo?"
+
+# Interactive web UI
 agents-cli playground
 ```
 
-You can also use features from the [ADK](https://adk.dev/) CLI with `uv run adk`.
+### MCP Client Methods Used
 
-## Commands
+`X402McpToolset` uses **4 MCP client methods**:
 
-| Command              | Description                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------- |
-| `agents-cli install` | Install dependencies using uv                                                         |
-| `agents-cli playground` | Launch local development environment                                                  |
-| `agents-cli lint`    | Run code quality checks                                                               |
-| `agents-cli eval`    | Evaluate agent behavior (generate, grade, analyze, and more — see `agents-cli eval --help`) |
-| `uv run pytest tests/unit tests/integration` | Run unit and integration tests                                                        |
-| `agents-cli deploy`  | Deploy agent to Cloud Run                                                                   || [A2A Inspector](https://github.com/a2aproject/a2a-inspector) | Launch A2A Protocol Inspector                                                        |
+| Method | Purpose | When Called |
+|--------|---------|------------|
+| `initialize()` | Establish SSE connection | Lazily on first `get_tools()` |
+| `list_tools()` | Discover available tools | Once after connection |
+| `call_tool()` | Execute a tool (with auto-payment) | Each time the ADK agent invokes an MCP tool |
+| `close()` | Clean shutdown | When ADK closes the toolset |
 
-## 🛠️ Project Management
+### Cross-Language Interop
 
-| Command | What It Does |
-|---------|--------------|
-| `agents-cli scaffold enhance` | Add CI/CD pipelines and Terraform infrastructure |
-| `agents-cli infra cicd` | One-command setup of entire CI/CD pipeline + infrastructure |
-| `agents-cli scaffold upgrade` | Auto-upgrade to latest version while preserving customizations |
+This agent can connect to **any** x402 MCP server:
 
----
-
-## Development
-
-Edit your agent logic in `app/agent.py` and test with `agents-cli playground` - it auto-reloads on save.
-
-## Deployment
-
-```bash
-gcloud config set project <your-project-id>
-agents-cli deploy
-```
-
-To add CI/CD and Terraform, run `agents-cli scaffold enhance`.
-To set up your production infrastructure, run `agents-cli infra cicd`.
-
-## Observability
-
-Built-in telemetry exports to Cloud Trace, BigQuery, and Cloud Logging.
-
-## A2A Inspector
-
-This agent supports the [A2A Protocol](https://a2a-protocol.org/). Use the [A2A Inspector](https://github.com/a2aproject/a2a-inspector) to test interoperability.
-See the [A2A Inspector docs](https://github.com/a2aproject/a2a-inspector) for details.
+- **Python server**: `examples/python/servers/mcp/`
+- **TypeScript server**: `examples/typescript/servers/mcp/`
+- **Go server**: `examples/go/servers/mcp/`
