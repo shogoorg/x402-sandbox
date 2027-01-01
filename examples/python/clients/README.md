@@ -8,6 +8,8 @@ This directory contains examples demonstrating how to use the x402 v2 SDK with d
 |-----------|-------------|---------|
 | [httpx/](./httpx/) | httpx | Async |
 | [requests/](./requests/) | requests | Sync |
+| [mcp-chatbot-adk/](./mcp-chatbot-adk/) | Google ADK + MCP | Async CLI chatbot |
+| [mcp-agent-adk/](./mcp-agent-adk/) | `agents-cli` + Google ADK + MCP | Async `BaseToolset` / A2A / Cloud Run |
 
 ## Quick Start
 

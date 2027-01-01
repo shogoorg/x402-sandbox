@@ -8,6 +8,8 @@
 |--------------|-------------------|----------|
 | [httpx/](./httpx/) | httpx | 非同期（Async） |
 | [requests/](./requests/) | requests | 同期（Sync） |
+| [mcp-chatbot-adk/](./mcp-chatbot-adk/) | Google ADK + MCP | 非同期 CLI チャットボット |
+| [mcp-agent-adk/](./mcp-agent-adk/) | `agents-cli` + Google ADK + MCP | 非同期 `BaseToolset` / A2A / Cloud Run |
 
 ## クイックスタート
 

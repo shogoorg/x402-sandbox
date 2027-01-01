@@ -12,7 +12,7 @@ Cloud-agnostic container version of `examples/python/servers/mcp` (`simple` mode
 |----------|----------|---------|-------------|
 | `EVM_ADDRESS` | Yes | — | Recipient wallet address (no private key needed) |
 | `FACILITATOR_URL` | No | `https://facilitator.payai.network` | x402 facilitator URL |
-| `PORT` | No | `8080` | HTTP listen port |
+| `PORT` | No | `8080` (container) / `4022` (`.env.example`) | HTTP listen port |
 | `X402_NETWORK` | No | `eip155:84532` | CAIP-2 network identifier |
 | `X402_WEATHER_PRICE` | No | `$0.001` | Price per `get_weather` call |
 

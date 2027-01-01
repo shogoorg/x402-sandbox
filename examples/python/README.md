@@ -19,6 +19,8 @@ uv run python main.py
 - **[clients/requests/](./clients/requests/)** - Sync HTTP client with requests
 - **[clients/custom/](./clients/custom/)** - Manual payment handling
 - **[clients/advanced/](./clients/advanced/)** - Hooks, selectors, and builder patterns
+- **[clients/mcp-chatbot-adk/](./clients/mcp-chatbot-adk/)** - Google ADK CLI chatbot with MCP tools and x402 payments
+- **[clients/mcp-agent-adk/](./clients/mcp-agent-adk/)** - `agents-cli` Google ADK agent (`BaseToolset` / A2A / Cloud Run / BigQuery Analytics)
 
 ### Servers
 - **[servers/fastapi/](./servers/fastapi/)** - FastAPI server with payment middleware
@@ -26,6 +28,8 @@ uv run python main.py
 - **[servers/upfront/](./servers/upfront/)** - `exact` scheme with `upfront` payment flow (settle before handler)
 - **[servers/custom/](./servers/custom/)** - Manual payment handling
 - **[servers/advanced/](./servers/advanced/)** - Dynamic pricing, hooks, and more
+- **[servers/mcp/](./servers/mcp/)** - MCP server with paid (`get_weather`) and free (`ping`) tools
+- **[servers/mcp-cloud/](./servers/mcp-cloud/)** - Cloud-ready container MCP server (Cloud Run / GKE / AWS / Azure)
 
 ### Facilitator
 - **[facilitator/](./facilitator/)** - Payment facilitator service
