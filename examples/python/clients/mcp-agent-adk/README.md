@@ -176,8 +176,17 @@ agents-cli run \
      ```
    - **BigQuery Agent Analytics**: BigQuery Studio (`https://console.cloud.google.com/bigquery?project=<your-project-id>`) or CLI:
      ```bash
+     # Recent events
      bq query --use_legacy_sql=false \
-       'SELECT timestamp, event_type, agent, status FROM `<your-project-id>.adk_agent_analytics.agent_events` ORDER BY timestamp DESC LIMIT 20'
+       'SELECT timestamp, event_type, agent, status FROM `<your-project-id>.adk_agent_analytics.agent_events` ORDER BY timestamp DESC LIMIT 100'
+
+     # Tool calls and x402 payment transactions (auto-created v_tool_completed view)
+     bq query --use_legacy_sql=false \
+       "SELECT timestamp, tool_name, JSON_VALUE(tool_result, '$.payment_made') AS payment_made, JSON_VALUE(tool_result, '$.network') AS network, JSON_VALUE(tool_result, '$.transaction') AS tx_hash, status FROM \`<your-project-id>.adk_agent_analytics.v_tool_completed\` ORDER BY timestamp DESC LIMIT 100"
+
+     # LLM token usage by agent and model (auto-created v_llm_response view)
+     bq query --use_legacy_sql=false \
+       'SELECT agent, model_version AS model, SUM(usage_prompt_tokens) AS total_prompt_tokens, SUM(usage_completion_tokens) AS total_completion_tokens FROM `<your-project-id>.adk_agent_analytics.v_llm_response` GROUP BY agent, model'
      ```
 
 ## Reference
