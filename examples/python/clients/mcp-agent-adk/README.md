@@ -202,4 +202,10 @@ This agent can connect to **any** x402 MCP server:
 
 ### A2A Inspector
 
-This agent supports the [A2A Protocol](https://a2a-protocol.org/). Test interoperability with [A2A Inspector](https://github.com/a2aproject/a2a-inspector).
+This agent supports the [A2A Protocol](https://a2a-protocol.org/). Test interoperability with [A2A Inspector](https://github.com/a2aproject/a2a-inspector) (pass the full Agent Card URL ending in `/.well-known/agent-card.json`):
+
+```bash
+a2a-inspector \
+  -a <agent-cloud-run-url>/a2a/app/.well-known/agent-card.json \
+  --auth "Bearer $(gcloud auth print-identity-token)"
+```
