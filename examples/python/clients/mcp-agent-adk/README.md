@@ -155,8 +155,8 @@ gcloud secrets add-iam-policy-binding X402_GEMINI_API_KEY \
 ```
 
 4. **Deploy `mcp-agent-adk` to Cloud Run**:
-   - Use `.env.cloud.example` as a template for `.env` (or comment out `EVM_PRIVATE_KEY` and `GEMINI_API_KEY` in `.env`) so secrets are injected only via Secret Manager and not as plain env vars.
-   - After deploying, uncomment them in `.env` whenever you run locally with `agents-cli run` / `agents-cli playground`.
+   - Copy `.env.cloud.vertex.example` (Vertex AI) or `.env.cloud.aistudio.example` (Google AI Studio / Gemma 4) to `.env` so secrets are injected only via Secret Manager and not as plain env vars.
+   - After deploying, restore `.env` (uncommenting `EVM_PRIVATE_KEY` / `GEMINI_API_KEY`) whenever you run locally with `agents-cli run` / `agents-cli playground`.
 
 ```bash
 # Option A: Vertex AI (gemini-4-hydrogen)
