@@ -52,6 +52,14 @@ mcp-agent-adk/
 
 > **Note:** For Vertex AI, configure `GOOGLE_GENAI_USE_ENTERPRISE=true`, `GOOGLE_CLOUD_PROJECT`, and `GOOGLE_CLOUD_LOCATION=global` in `.env`. For Google AI Studio (including `gemma-4-31b-it`), comment out those three lines and set `GEMINI_API_KEY`.
 
+## Execution Modes
+
+| Mode | Agent (`mcp-agent-adk`) | MCP Server (`MCP_SERVER_URL`) | Model Backend | `EVM_PRIVATE_KEY` |
+|---|---|---|---|---|
+| **Local (Vertex AI)** | Local (`agents-cli run` / `playground`) | Local (`http://localhost:4022`) or Cloud Run | Vertex AI (`gemini-4-hydrogen`) | `.env` |
+| **Local (Google AI Studio / Gemma 4)** | Local (`agents-cli run` / `playground`) | Local or Cloud Run | Google AI Studio (`GEMINI_API_KEY`, `gemini-4-hydrogen` / `gemma-4-31b-it`) | `.env` |
+| **Cloud Run (Cloud-to-Cloud)** | Cloud Run (`agents-cli deploy`) | Cloud Run (`examples/python/servers/mcp-cloud`) | Vertex AI (`gemini-4-hydrogen`) | Secret Manager (`--secrets`; commented out in `.env`) |
+
 ## Setup & Local Run
 
 1. Copy `.env.example` to `.env` and configure:
