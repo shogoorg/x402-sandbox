@@ -54,11 +54,12 @@ mcp-agent-adk/
 
 ## Execution Modes
 
-| Mode | Agent (`mcp-agent-adk`) | MCP Server (`MCP_SERVER_URL`) | Model Backend | `EVM_PRIVATE_KEY` |
+| Mode | Agent (`mcp-agent-adk`) | MCP Server (`MCP_SERVER_URL`) | Model Backend | Secrets |
 |---|---|---|---|---|
-| **Local (Vertex AI)** | Local (`agents-cli run` / `playground`) | Local (`http://localhost:4022`) or Cloud Run | Vertex AI (`gemini-4-hydrogen`) | `.env` |
-| **Local (Google AI Studio / Gemma 4)** | Local (`agents-cli run` / `playground`) | Local or Cloud Run | Google AI Studio (`GEMINI_API_KEY`, `gemini-4-hydrogen` / `gemma-4-31b-it`) | `.env` |
-| **Cloud Run (Cloud-to-Cloud)** | Cloud Run (`agents-cli deploy`) | Cloud Run (`examples/python/servers/mcp-cloud`) | Vertex AI (`gemini-4-hydrogen`) | Secret Manager (`--secrets`; commented out in `.env`) |
+| **Local (Vertex AI)** | Local (`agents-cli run` / `playground`) | Local (`http://localhost:4022`) or Cloud Run | Vertex AI (`gemini-4-hydrogen`) | `EVM_PRIVATE_KEY` in `.env` |
+| **Local (Google AI Studio)** | Local (`agents-cli run` / `playground`) | Local or Cloud Run | Google AI Studio (`gemini-4-hydrogen` / `gemma-4-31b-it`) | `GEMINI_API_KEY` & `EVM_PRIVATE_KEY` in `.env` |
+| **Cloud Run (Vertex AI)** | Cloud Run (`agents-cli deploy`) | Cloud Run (`examples/python/servers/mcp-cloud`) | Vertex AI (`gemini-4-hydrogen`) | `EVM_PRIVATE_KEY` via Secret Manager (`--secrets`) |
+| **Cloud Run (Google AI Studio)** | Cloud Run (`agents-cli deploy`) | Cloud Run (`examples/python/servers/mcp-cloud`) | Google AI Studio (`gemini-4-hydrogen` / `gemma-4-31b-it`) | `GEMINI_API_KEY` & `EVM_PRIVATE_KEY` via Secret Manager (`--secrets`) |
 
 ## Setup & Local Run
 
@@ -129,11 +130,12 @@ agents-cli infra show
 
 2. **Deploy the x402 MCP server** (`examples/python/servers/mcp-cloud/`) to Cloud Run and note its Service URL (`<mcp-server-url>`).
 
-3. **Store `EVM_PRIVATE_KEY` in Secret Manager** and grant access only to `<app-sa-email>`:
+3. **Store secrets in Secret Manager** and grant access only to `<app-sa-email>`:
 
 ```bash
 gcloud services enable secretmanager.googleapis.com --project=<your-project-id>
 
+# Required: EVM wallet private key
 grep '^EVM_PRIVATE_KEY=' .env | cut -d= -f2- | tr -d '\r\n' | \
   gcloud secrets create X402_EVM_PRIVATE_KEY --project=<your-project-id> --data-file=-
 
@@ -141,18 +143,37 @@ gcloud secrets add-iam-policy-binding X402_EVM_PRIVATE_KEY \
   --project=<your-project-id> \
   --member="serviceAccount:<app-sa-email>" \
   --role="roles/secretmanager.secretAccessor"
+
+# Optional (Google AI Studio mode only: gemini-4-hydrogen / gemma-4-31b-it)
+grep '^GEMINI_API_KEY=' .env | cut -d= -f2- | tr -d '\r\n' | \
+  gcloud secrets create X402_GEMINI_API_KEY --project=<your-project-id> --data-file=-
+
+gcloud secrets add-iam-policy-binding X402_GEMINI_API_KEY \
+  --project=<your-project-id> \
+  --member="serviceAccount:<app-sa-email>" \
+  --role="roles/secretmanager.secretAccessor"
 ```
 
 4. **Deploy `mcp-agent-adk` to Cloud Run**:
-   - Comment out `EVM_PRIVATE_KEY` in `.env` before deploying so it is injected only via Secret Manager (not as a plain env var).
-   - After deploying, uncomment `EVM_PRIVATE_KEY` in `.env` whenever you run locally with `agents-cli run` / `agents-cli playground` (and comment it out again before future `agents-cli deploy --secrets` runs).
+   - Use `.env.cloud.example` as a template for `.env` (or comment out `EVM_PRIVATE_KEY` and `GEMINI_API_KEY` in `.env`) so secrets are injected only via Secret Manager and not as plain env vars.
+   - After deploying, uncomment them in `.env` whenever you run locally with `agents-cli run` / `agents-cli playground`.
 
 ```bash
+# Option A: Vertex AI (gemini-4-hydrogen)
 agents-cli deploy \
   --project <your-project-id> \
   --service-account <app-sa-email> \
   --env-vars "MCP_SERVER_URL=<mcp-server-url>" \
   --secrets "EVM_PRIVATE_KEY=X402_EVM_PRIVATE_KEY"
+
+# Option B: Google AI Studio (gemini-4-hydrogen or gemma-4-31b-it)
+# (Also ensure GOOGLE_GENAI_USE_ENTERPRISE is commented out in .env)
+agents-cli deploy \
+  --project <your-project-id> \
+  --service-account <app-sa-email> \
+  --remove-env-vars "GOOGLE_GENAI_USE_ENTERPRISE" \
+  --env-vars "ADK_MODEL=gemma-4-31b-it,MCP_SERVER_URL=<mcp-server-url>" \
+  --secrets "EVM_PRIVATE_KEY=X402_EVM_PRIVATE_KEY,GEMINI_API_KEY=X402_GEMINI_API_KEY"
 
 agents-cli deploy --status --project <your-project-id>
 
